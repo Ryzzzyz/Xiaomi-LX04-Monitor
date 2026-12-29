@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -21,7 +23,7 @@ static class Runner {
     }
 }
 static class Assets {
-    public static string Dir=>Environment.GetCommandLineArgs().Contains("--test")?Path.Combine(AppContext.BaseDirectory,"test-cache"):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LX04Portable","2.0.0-beta1");
+    public static string Dir=>Environment.GetCommandLineArgs().Contains("--test")?Path.Combine(AppContext.BaseDirectory,"test-cache"):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LX04Portable","2.0.0-beta2");
     public static byte[] Read(string file){
         using var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("LX04."+file)??throw new IOException(file);
         using var ms=new MemoryStream();input.CopyTo(ms);return ms.ToArray();
@@ -41,8 +43,46 @@ static class Assets {
         return Put("adb.exe");
     }
 }
+sealed class PortLens {
+    readonly object gate=new();
+    long started=-10000;
+    bool busy;
+    JsonObject snapshot=Empty("");
+    static JsonObject Empty(string error)=>new(){["ts"]=0,["devices"]=new JsonArray(),["items"]=new JsonArray(),["error"]=error};
+    public string Read(bool refresh){
+        lock(gate){
+            var now=Environment.TickCount64;
+            if(!busy && now-started>=(refresh?2000:10000)){
+                started=now;busy=true;
+                _=Task.Run(Update);
+            }
+            snapshot["busy"]=busy;
+            return snapshot.ToJsonString();
+        }
+    }
+    async Task Update(){
+        JsonObject result;
+        try{
+            var raw=await Runner.Run(Assets.Put("scan.exe"),9000);
+            result=JsonNode.Parse(raw).AsObject();
+            var items=result["items"].AsArray();
+            foreach(var row in items.Concat(result["devices"].AsArray()))
+                row["name"]=row["name"].GetValue<string>().Trim();
+            var sorted=items.OrderByDescending(r=>r["online"].GetValue<bool>()&&r["level"].GetValue<int>() is >=0 and <=100)
+                .ThenByDescending(r=>r["online"].GetValue<bool>())
+                .ThenBy(r=>r["source"].GetValue<string>().StartsWith("蓝牙")).ToArray();
+            items.Clear();
+            foreach(var row in sorted)items.Add(row);
+            result["ts"]=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            result["error"]="";
+        }catch{ result=Empty("读取失败或超时，请重试"); }
+        lock(gate){snapshot=result;busy=false;}
+    }
+}
+
 sealed class LocalServer : IDisposable {
     readonly TcpListener listener=new(IPAddress.Loopback,0);
+    readonly PortLens lens=new();
     readonly byte[] html=Assets.Read("panel.html");
     public int Port=>((IPEndPoint)listener.LocalEndpoint).Port;
     public string Url=>"http://127.0.0.1:"+Port;
@@ -65,8 +105,14 @@ sealed class LocalServer : IDisposable {
             bool data=head.StartsWith("GET /data HTTP/"),home=head.StartsWith("GET / HTTP/");
             if(!Regex.IsMatch(head,@"(?im)^Host:\s*127\.0\.0\.1(:\d+)?\r?$"))return;
             if(data && head.Contains("Android",StringComparison.OrdinalIgnoreCase))Interlocked.Exchange(ref Last,Environment.TickCount64);
-            var bytes=data?Encoding.UTF8.GetBytes(Sensors.Json):home?html:Array.Empty<byte>();
-            string header="HTTP/1.1 "+(data||home?"200 OK":"404 Not Found")+"\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Type: "+(data?"application/json":"text/html")+"; charset=utf-8\r\nContent-Length: "+bytes.Length+"\r\n\r\n";
+            bool refresh=head.StartsWith("GET /portlens?refresh=1 HTTP/");
+            bool inventory=refresh||head.StartsWith("GET /portlens HTTP/");
+            var headers=head.Split("\r\n");
+            bool blocked=inventory && headers.Any(line=>
+                line.StartsWith("Origin:",StringComparison.OrdinalIgnoreCase)&&line[7..].Trim()!=Url ||
+                line.StartsWith("Sec-Fetch-Site:",StringComparison.OrdinalIgnoreCase)&&line[15..].Trim() is not ("same-origin" or "none"));
+            var bytes=blocked?Array.Empty<byte>():inventory?Encoding.UTF8.GetBytes(lens.Read(refresh)):data?Encoding.UTF8.GetBytes(Sensors.Json):home?html:Array.Empty<byte>();
+            string header="HTTP/1.1 "+(blocked?"403 Forbidden":data||inventory||home?"200 OK":"404 Not Found")+"\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Type: "+(data||inventory?"application/json":"text/html")+"; charset=utf-8\r\nContent-Length: "+bytes.Length+"\r\n\r\n";
             await stream.WriteAsync(Encoding.ASCII.GetBytes(header),time.Token);
             await stream.WriteAsync(bytes,time.Token);
         }catch{}

@@ -1,39 +1,284 @@
-<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LX04 · 硬件监控</title>
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LX04 · 硬件监控</title>
 <style>
-*{box-sizing:border-box}body{background:#090e16;color:#f5f8ff;margin:0;display:flex;align-items:center;justify-content:center;height:100vh;font-family:"Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
-main{font-size:1vw;width:100em;height:60em;padding:3em 4em}
-header,footer,.line{display:flex;align-items:center;justify-content:space-between}
-header{height:5em}header b{font-size:2.8em;letter-spacing:.05em}#clock{font:3em Consolas}
-article{display:flex;justify-content:space-between;margin:2em 0}section{width:45em;background:#131e2d;border-radius:2.4em;padding:3em;border-top:.45em solid var(--c)}
-h1{margin:0;color:var(--c);font-size:3.5em}small{font-size:2em;color:#c4cedd}strong{font-size:10em;line-height:1.4}em{font:4em "Segoe UI";color:var(--c);margin-left:.25em}
-.line span{font-size:2.35em;color:#b6c5d7}.line b{font-size:4em}
-.track{height:1.4em;background:#29384c;border-radius:1em;overflow:hidden;margin:1em 0 2em}
+*{box-sizing:border-box}
+body{background:#090f19;color:#f4f7fc;margin:0;display:grid;place-items:center;height:100vh;font-family:"Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{font-size:min(1vw,1.666667vh);width:100em;height:60em;padding:0 2.5em;--green:#56e4c6;--blue:#85b8ff}
+header,.line,.network{display:flex;align-items:center;justify-content:space-between}
+header{height:7.75em;gap:2em}header b{font-size:3.5em}#status{color:var(--green);font-size:2.35em}
+#note{margin-left:auto;font-size:2.2em;color:#ffb564}#clock{font-size:3.75em;font-weight:bold}
+article{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:29.375em 18.875em;gap:1.75em 2em}
+section{min-width:0;background:#142031;border-radius:2.5em;padding:2em 2.625em}
+h2{margin:0;color:var(--c);font-size:3.4em;line-height:1.2}
+small{font-size:2.4em;color:#a2b4c9}strong{font-size:10.5em;line-height:1.15}em{font:4.2em "Segoe UI";color:var(--c);margin-left:.15em}
+.readings{display:grid;grid-template-columns:17.5em 11.5em 10.25em;gap:1em;height:12.075em;align-items:center;white-space:nowrap}
+.readings em{font-size:3.5em;margin-left:.1em}.readings .triple{font-size:7.1em}
+.load{text-align:right}.load b{font-size:3.75em;line-height:1.25;display:block}
+.power{text-align:center}.power b.wide{font-size:3.1em;line-height:1.51}
+.trend{display:grid;grid-template-columns:14em minmax(0,1fr);column-gap:1.5em;align-items:center}
+.frequency{display:grid;gap:.45em;line-height:1;white-space:nowrap}
+.frequency small{font-size:2.15em}.frequency b{font-size:2.9em}
+.track{height:1.25em;background:#2b3b50;border-radius:1em;overflow:hidden;margin:.6em 0 2em}
 .bar{background:var(--c);height:100%;width:0;transition:width .4s}
-canvas{width:100%;height:7em;display:block}
-footer{color:#b0bfd3;font-size:2em}#status{color:#5ce5c3}
-@media(min-aspect-ratio:5/3){main{font-size:1.66667vh}}</style><main><header><b>硬件监控</b><div id="clock"></div></header><article></article><footer><span id="status">正在读取</span><span id="note"></span></footer></main>
+canvas{width:100%;height:6em;display:block;background:linear-gradient(#253449 1px,transparent 1px) 0 0/100% 50%;border-bottom:1px solid #253449}
+.memory{--c:#c3a6ff}.memory strong{font-size:5.3em}.memory b{font-size:4.5em}.memory .line+div{height:8.8em}.memory .track{margin:0}
+.network{position:relative}.network:before{content:"";position:absolute;inset:2.5em 50%;width:1px;background:#30425a}
+.network div{width:18.75em}.network h2{font-size:3em}.network b{font-size:4.6em;line-height:1.9}
+.network small{font-size:2.1em;margin-left:.25em}.network canvas{height:3.3em;background:none}
+main{user-select:none}
+#monitor{touch-action:none}
+#ports{touch-action:pan-y}
+button{background:#1b2b41;color:inherit;border:0;border-radius:1em;padding:.45em .8em;font:600 2.35em "Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer;white-space:nowrap}
+button:focus-visible{outline:2px solid var(--blue)}button:disabled{opacity:.4;cursor:default}
+#openPorts{color:var(--blue);font-size:2.15em}#ports button[aria-pressed=true]{background:var(--green);color:#091e22}
+#ports header{height:8.5em;gap:1.4em}#ports header b{margin-right:auto}#scan{color:var(--blue)}
+#summary{font-size:2.15em;color:#a2b4c9;line-height:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#list{height:46.5em;display:grid;grid-auto-rows:7.4em;grid-template-columns:minmax(0,1fr);gap:.6em;align-content:start;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;overflow-anchor:none;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#516986 #142031}
+#list.dragging,#list.dragging button{cursor:grabbing}
+.item{display:flex;align-items:stretch;gap:1em;background:#142031;border-radius:1.6em}
+.item button{background:none;border-radius:.7em}
+.item button:hover{background:#1b2b41}
+.item .device{flex:1;min-width:0;display:flex;align-items:center;gap:1.5em;text-align:left;padding:0 2em;font-size:inherit}
+.label{flex:1;min-width:0}.label b,.label span{display:block;overflow:hidden;text-overflow:ellipsis}
+.label b{font-size:2.45em}.label span{color:#a2b4c9;font-size:1.95em}
+.percent,.speed{font-size:2.65em;text-align:right;min-width:3.2em;color:var(--c)}
+.speed{font-size:2.3em;color:var(--blue)}.item .track{width:21em;margin:0}
+.path{font-size:2.15em;color:var(--blue);width:6em;overflow:hidden;text-overflow:ellipsis}
+.item .fold{color:var(--green);font-size:3em;width:2.7em;padding:0}
+.empty{grid-row:1/6;place-self:center;font-size:2.6em;color:#a2b4c9}
+#detail{height:46.5em;padding:3em;background:#142031;border-radius:2em}
+#detail h2{font-size:3em;color:var(--green);overflow-wrap:anywhere;max-height:3.6em;overflow:hidden}
+#detail p{font-size:2.4em;margin:.72em 0;color:#dce9ff}
+[hidden]{display:none!important}
+</style>
+<main>
+<div id="monitor">
+<header><b>硬件监控</b><span id="status">正在读取</span><button id="openPorts">← PortLens</button><span id="note"></span><span id="clock"></span></header>
+<article>
+<section class="memory">
+  <div class="line"><h2>内存</h2><small>已用 / 总量</small></div>
+  <div class="line"><div><strong id="used">—</strong> <small id="total">/ — GB</small></div><b id="pct">—</b></div>
+  <div class="track"><div class="bar" id="mem"></div></div>
+</section>
+<section class="network">
+  <div style="--c:var(--green)"><h2>↓ 下行</h2><b id="down">—</b><small id="downUnit"></small><canvas id="downh" width="300" height="55"></canvas></div>
+  <div style="--c:var(--blue)"><h2>↑ 上行</h2><b id="up">—</b><small id="upUnit"></small><canvas id="uph" width="300" height="55"></canvas></div>
+</section>
+</article>
+</div>
+<div id="ports" hidden>
+  <header><b>PortLens</b><button id="wireless" aria-pressed="true">无线电量</button><button id="usb" aria-pressed="false">USB 拓扑</button><button id="scan">刷新</button><button id="closePorts">返回监控</button></header>
+  <div id="summary" role="status"></div>
+  <div id="list" tabindex="0" aria-label="设备列表"></div>
+  <div id="detail" hidden></div>
+</div>
+</main>
 <script>
-const el=id=>document.getElementById(id),historyData={c:[],g:[]};
-for(const key of ['c','g']){
-document.querySelector('article').insertAdjacentHTML('beforeend',`<section style="--c:${key=='c'?'#59e4cb':'#83b5ff'}"><div class="line"><h1>${key=='c'?'CPU':'GPU'}</h1><small id="${key}"></small></div><strong id="${key}t">—</strong><em>°C</em><div class="line"><span>占用率</span><b id="${key}l">—</b></div><div class="track"><div class="bar" id="${key}b"></div></div><canvas id="${key}h" width="600" height="110"></canvas></section>`)
+const el=id=>document.getElementById(id),series={c:[],g:[],down:[],up:[]};
+for(const k of ['g','c']){
+  document.querySelector('article').insertAdjacentHTML('afterbegin',`<section style="--c:var(--${k==='c'?'green':'blue'})">
+    <div class="line"><h2>${k==='c'?'CPU':'GPU'}</h2><small id="${k}"></small></div>
+    <div class="readings">
+      <div><strong id="${k}t">—</strong><em>°C</em></div>
+      <div class="load power"><small>功耗</small><b id="${k}w">—</b></div>
+      <div class="load"><small>占用率</small><b id="${k}l">—</b></div>
+    </div>
+    <div class="track"><div class="bar" id="${k}b"></div></div>
+    <div class="trend">
+      <div class="frequency"><small>${k==='c'?'平均频率':'核心频率'}</small><b id="${k}f">—</b></div>
+      <canvas id="${k}h" width="470" height="110"></canvas>
+    </div>
+  </section>`);
+}
+function push(k,value,count){
+  const h=series[k]; h.push(value??null); if(h.length>count)h.shift();
+}
+function graph(k,peak,count){
+  const h=series[k],canvas=el(k+'h'),ctx=canvas.getContext('2d'),{width:w,height:t}=canvas;
+  ctx.clearRect(0,0,w,t);ctx.strokeStyle=getComputedStyle(canvas).getPropertyValue('--c').trim();
+  ctx.lineWidth=4;ctx.beginPath();
+  h.forEach((v,i)=>{if(v!=null)ctx[h[i-1]!=null?'lineTo':'moveTo'](w-2-(h.length-1-i)*(w-4)/(count-1),t-3-v*(t-6)/peak)});
+  ctx.stroke();
+}
+function rate(b){
+  if(b==null)return ['—',''];
+  let i=0;
+  while(b>=1024&&i<3){b/=1024;i++}
+  return [b.toFixed(i===0||b>=100?0:b>=10?1:2),['B/s','KB/s','MB/s','GB/s'][i]];
 }
 function render(d){
-for(const k of ['c','g']){
-const v=d[k+'l'],t=d[k+'t'],h=historyData[k];
-if(d[k+'pu'])el(k).textContent=d[k+'pu'].replace('AMD ','');
-el(k+'t').textContent=t==null?'—':t;el(k+'l').textContent=v==null?'—':v+'%';el(k+'b').style.width=(v||0)+'%';
-h.push(v);if(h.length>30)h.shift();
-const ctx=el(k+'h').getContext('2d');ctx.clearRect(0,0,600,110);ctx.strokeStyle=getComputedStyle(el(k+'b')).backgroundColor;ctx.lineWidth=4;ctx.beginPath();
-h.forEach((x,i)=>{if(x!=null)ctx[i&&h[i-1]!=null?'lineTo':'moveTo'](598-(h.length-1-i)*20,106-x)});ctx.stroke()
-}
-el('status').textContent=d.ts?'● 实时采样':'等待数据';el('note').textContent=d.ts&&d.ct==null?'CPU 温度未接入':'最近 30 次占用率'
+  if(!d.ts)for(const h of Object.values(series))h.length=0;
+  for(const k of ['c','g']){
+    const v=d[k+'l'],watts=d[k+'w'],mhz=d[k+'f'];
+    if(d[k+'pu'])el(k).textContent=d[k+'pu'].replace('AMD ','');
+    el(k+'t').textContent=d[k+'t']??'—';el(k+'l').textContent=v==null?'—':v+'%';
+    el(k+'t').classList.toggle('triple',d[k+'t']>=100);
+    el(k+'w').textContent=Number.isFinite(watts)&&watts>=0?Math.round(watts)+' W':'—';
+    el(k+'w').classList.toggle('wide',Math.round(watts)>=1000);
+    el(k+'f').textContent=Number.isFinite(mhz)&&mhz>0?(mhz/1000).toFixed(2)+' GHz':'—';
+    el(k+'b').style.width=(v||0)+'%';push(k,v,60);graph(k,100,60);
+  }
+  const ok=d.memTotal>0&&d.memUsed!=null,pct=ok?Math.round(100*d.memUsed/d.memTotal):0;
+  el('used').textContent=ok?(d.memUsed/2**30).toFixed(1):'—';
+  el('total').textContent='/ '+(ok?(d.memTotal/2**30).toFixed(1):'—')+' GB';
+  el('pct').textContent=ok?pct+'%':'—';el('mem').style.width=pct+'%';
+  for(const k of ['down','up']){
+    [el(k).textContent,el(k+'Unit').textContent]=rate(d[k]);push(k,d[k],30);
+  }
+  const peak=Math.max(1024,...series.down,...series.up);
+  for(const k of ['down','up'])graph(k,peak,30);
+  el('status').textContent=d.ts?'● 实时采样':'等待数据';
+  el('note').textContent=d.ts&&d.ct==null?'CPU 温度未接入':'';
 }
 let last=0,changed=0;
 function refresh(){
-fetch('/data').then(r=>r.json()).then(d=>{if(d.ts&&last!==d.ts){last=d.ts;changed=Date.now();render(d)}}).catch(()=>{});
-
-if(Date.now()-changed>7500&&last){render({});last=0}
+  fetch('/data').then(r=>r.json()).then(d=>{if(d.ts&&last!==d.ts){last=d.ts;changed=Date.now();render(d)}}).catch(()=>{});
+  if(Date.now()-changed>7500&&last){render({});last=0}
 }
-setInterval(()=>el('clock').textContent=new Date().toTimeString().slice(0,8),500);refresh();setInterval(refresh,2000)
+setInterval(()=>el('clock').textContent=new Date().toTimeString().slice(0,8),500);refresh();setInterval(refresh,1000)
+// PortLens is polled only while its page is on screen.
+const folded=new Set(),scrollOffsets={wireless:0,usb:0};
+let usb=false,snapshot={},selection=null,pending=null,renderedTab=null;
+function rememberScroll(){
+  if(renderedTab)scrollOffsets[renderedTab]=el('list').scrollTop;
+}
+function node(tag,css,text){
+  const n=document.createElement(tag);n.className=css;
+  if(text!=null)n.textContent=text;
+  return n;
+}
+function validLevel(d){return Number.isInteger(d.level)&&d.level>=0&&d.level<=100}
+function batteryStatus(d){
+  return [d.source,d.detail||(d.online?'已连接':validLevel(d)?'上次记录':'未确认连接')].filter(Boolean).join(' · ');
+}
+function visibleDevices(devices){
+  let hideDepth=-1;
+  return devices.filter(d=>{
+    if(hideDepth>=0&&d.depth>hideDepth)return false;
+    hideDepth=d.hub&&folded.has(d.path)?d.depth:-1;
+    return true;
+  });
+}
+function portRow(d){
+  const row=node('div','item'),button=node('button','device'),label=node('span','label');
+  const title=d.name||(usb?'USB 设备':'无线设备');
+  label.append(node('b','',title),node('span','',usb?(d.hub?'集线器 · 直连 '+(d.children<0?'未知':d.children+' 台'):d.id):batteryStatus(d)));
+  button.onclick=()=>{selection=d;drawPorts()};
+  row.append(button);
+  if(usb){
+    const path=node('span','path',d.path);
+    path.style.marginLeft=Math.min(4,d.depth)*.6+'em';
+    button.append(path,label,node('span','speed',d.speed));
+    if(d.hub&&d.children>0){
+      const closed=folded.has(d.path),fold=node('button','fold',closed?'›':'⌄');
+      fold.setAttribute('aria-label',(closed?'展开':'收起')+title);
+      fold.setAttribute('aria-expanded',String(!closed));
+      fold.onclick=()=>{if(closed)folded.delete(d.path);else folded.add(d.path);drawPorts()};
+      row.append(fold);
+    }else button.style.paddingRight='11em';
+  }else{
+    const has=validLevel(d),bar=node('div','track'),fill=node('div','bar');
+    row.style.setProperty('--c',!d.online||!has?'#a2b4c9':d.level<=20?'#ffb564':'var(--green)');
+    fill.style.width=(has?d.level:0)+'%';bar.append(fill);
+    button.append(label,bar,node('span','percent',has?d.level+'%':'未上报'));
+  }
+  return row;
+}
+function drawPorts(){
+  rememberScroll();
+  renderedTab=null;
+  const {devices=[],items=[],ts,busy,error}=snapshot;
+  const rows=usb?visibleDevices(devices):items;
+  const hubs=devices.filter(d=>d.hub).length;
+  const text=usb?(devices.length-hubs)+' 台设备 · '+hubs+' 个集线器':items.filter(d=>d.online&&validLevel(d)).length+' / '+items.length+' 台已获取电量';
+  const partial=usb?snapshot.usbPartial:snapshot.batteryPartial;
+  const when=ts?new Date(ts*1000).toTimeString().slice(0,8):'';
+  el('summary').textContent=[ts?text:'',when,busy?'正在读取':error?'读取失败，请刷新':partial?'部分设备未能读取':''].filter(Boolean).join('   ·   ');
+  el('scan').disabled=!!busy;
+  el('usb').setAttribute('aria-pressed',String(usb));el('wireless').setAttribute('aria-pressed',String(!usb));
+  const list=el('list'),detail=el('detail');
+  if(selection){
+    const old=selection;
+    selection=rows.find(d=>usb?d.path===old.path&&d.id===old.id:d.name===old.name&&d.source===old.source);
+  }
+  detail.hidden=!selection;list.hidden=!!selection;
+  if(selection){
+    const d=selection;
+    const lines=usb?['端口路径  '+d.path,'连接速率  '+d.speed,d.id]:[batteryStatus(d),validLevel(d)?(d.online?'剩余电量  ':'上次电量  ')+d.level+'%':'未上报'];
+    const back=node('button','','返回列表');back.onclick=()=>{selection=null;drawPorts()};
+    detail.replaceChildren(node('h2','',d.name),...lines.map(t=>node('p','',t)),back);
+  }else if(rows.length){
+    renderedTab=usb?'usb':'wireless';
+    list.replaceChildren(...rows.map(portRow));
+    if(list.scrollTop!==scrollOffsets[renderedTab])list.scrollTop=scrollOffsets[renderedTab];
+  }else list.replaceChildren(node('div','empty',busy?'正在读取设备…':error?'暂时无法读取设备':usb?'未发现 USB 设备':'未发现支持电量查询的设备'));
+}
+async function queryPorts(force=false){
+  if(el('ports').hidden||document.hidden)return;
+  if(pending){if(!force)return;pending.abort()}
+  const request=pending=new AbortController(),timeout=setTimeout(()=>request.abort(),5000);
+  try{
+    const r=await fetch(force?'/portlens?refresh=1':'/portlens',{signal:request.signal,cache:'no-store'});
+    if(!r.ok)throw Error();
+    const next=await r.json();
+    if(pending!==request)return;
+    if(next.ts!==snapshot.ts||next.busy!==snapshot.busy||next.error!==snapshot.error){
+      snapshot=next;drawPorts();
+    }
+  }catch{
+    if(pending===request){snapshot={error:true};drawPorts()}
+  }finally{
+    clearTimeout(timeout);if(pending===request)pending=null;
+  }
+}
+function tab(showUsb){
+  usb=showUsb;selection=null;drawPorts();
+}
+function ports(open){
+  rememberScroll();renderedTab=null;
+  el('ports').hidden=!open;el('monitor').hidden=open;
+  if(open){snapshot={busy:true};tab(false);queryPorts()}
+  else{if(pending)pending.abort();pending=null}
+}
+el('openPorts').onclick=()=>ports(true);el('closePorts').onclick=()=>ports(false);
+el('wireless').onclick=()=>tab(false);el('usb').onclick=()=>tab(true);
+el('scan').onclick=()=>queryPorts(true);
+setInterval(()=>queryPorts(),2000);
+const main=document.querySelector('main'),portList=el('list');
+let start=null,swiped=false;
+main.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  start={id:e.pointerId,x:e.clientX,y:e.clientY,top:portList.scrollTop,inList:portList.contains(e.target)};
+  swiped=false;
+});
+main.addEventListener('pointermove',e=>{
+  if(!start||start.id!==e.pointerId)return;
+  if(e.pointerType==='mouse'&&e.buttons===0){start=null;portList.classList.remove('dragging');return}
+  const dx=e.clientX-start.x,dy=e.clientY-start.y;
+  if(!swiped&&Math.hypot(dx,dy)<7)return;
+  if(!swiped&&e.pointerType==='mouse')main.setPointerCapture(e.pointerId);
+  swiped=true;
+  // Let the browser handle touch inertia and wheel scrolling.
+  if(e.pointerType==='mouse'&&start.inList&&Math.abs(dy)>Math.abs(dx)){
+    portList.classList.add('dragging');
+    portList.scrollTop=start.top-dy;
+  }
+});
+main.addEventListener('pointercancel',e=>{
+  if(start&&start.id===e.pointerId){start=null;swiped=true;portList.classList.remove('dragging')}
+});
+main.addEventListener('pointerup',e=>{
+  if(!start||start.id!==e.pointerId)return;
+  const dx=e.clientX-start.x,dy=e.clientY-start.y;start=null;
+  portList.classList.remove('dragging');
+  if(Math.hypot(dx,dy)>=7)swiped=true;
+  if(Math.abs(dx)<=main.clientWidth*.1||Math.abs(dx)<=Math.abs(dy)*1.4)return;
+  if(el('ports').hidden){
+    if(dx<0)ports(true);
+  }else tab(dx<0);
+});
+main.addEventListener('click',e=>{
+  if(swiped&&e.detail){e.stopPropagation();e.preventDefault();swiped=false}
+},true);
 </script></html>
-

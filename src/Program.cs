@@ -34,12 +34,12 @@ static class Program {
         try{
             using var owner=Process.GetProcessById(int.Parse(pid));
             if(!string.Equals(owner.MainModule.FileName,Exe,StringComparison.OrdinalIgnoreCase))return 1;
-            using var map=MemoryMappedFile.CreateNew(@"Local\LX04CpuTemp_v1",16);
-            using var writer=map.CreateViewAccessor(0,16,MemoryMappedFileAccess.Write);
+            using var map=MemoryMappedFile.CreateNew(@"Local\LX04CpuTemp_v1",20);
+            using var writer=map.CreateViewAccessor(0,20,MemoryMappedFileAccess.Write);
             using var stop=new CancellationTokenSource();
-            var task=Task.Run(()=>Sensors.Thermal(stop.Token));
+            var task=Task.Run(()=>Sensors.Thermal(stop.Token,helper:true));
             while(!owner.HasExited&&!task.IsCompleted){
-                writer.Write(0,(float)Sensors.Local);writer.Write(8,Environment.TickCount64);
+                var reading=Sensors.Local;writer.Write(8,0L);writer.Write(0,(float)reading.Temp);writer.Write(4,reading.Watts);writer.Write(16,reading.Clock);writer.Write(8,Environment.TickCount64);
                 await Task.Delay(1200);
             }
             stop.Cancel();await Task.WhenAny(task,Task.Delay(2000));return 0;
@@ -90,7 +90,7 @@ sealed class Dashboard:Form {
         Icon=Icon.ExtractAssociatedIcon(Program.Exe);
         link=new Link(server);
         TextAt(this,"小米副屏",28,16,200,43,27,Ink,true);
-        TextAt(this,"LX04   /   USB     •     2.0 BETA",372,25,210,26,13,Dim,true);
+        TextAt(this,"LX04   /   USB     •     2.0 BETA 2",372,25,210,26,13,Dim,true);
         state=TextAt(this,"正在启动",30,62,540,32,16,Mint);
         (cpu,ct)=Metric(28,"CPU   /   处理器",Mint);
         (gpu,gt)=Metric(307,"GPU   /   显卡",Blue);

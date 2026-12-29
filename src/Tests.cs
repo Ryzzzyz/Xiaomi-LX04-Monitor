@@ -7,12 +7,12 @@ static class Tests {
     public static async Task<int> Run(){
         try{
             var mapName=@"Local\LX04_Test_"+Guid.NewGuid();
-            using var map=System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(mapName,16);
+            using var map=System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(mapName,20);
             using var output=map.CreateViewAccessor();
-            output.Write(0,53.8f);output.Write(8,Environment.TickCount64);
-            Assert(Sensors.Shared(mapName)==54,"temperature sample");
+            output.Write(0,53.8f);output.Write(4,43.5f);output.Write(16,4560f);output.Write(8,Environment.TickCount64);
+            Assert(Sensors.Shared(mapName)==new CpuReading(54,43.5f,4560f),"CPU sample");
             output.Write(8,Environment.TickCount64-7000);
-            Assert(Sensors.Shared(mapName)==-1,"stale sample");
+            Assert(Sensors.Shared(mapName).Temp==-1,"stale sample");
             using var s=new LocalServer(); Assert(new LibreHardwareMonitor.Hardware.Computer{IsCpuEnabled=true}!=null,"LHM");
             using var token=new CancellationTokenSource();
             _=Task.Run(()=>Sensors.Sample(token.Token));
@@ -50,6 +50,26 @@ static class Tests {
             await Task.Delay(2800);
             var data=await client.GetStringAsync(s.Url+"/data");
             Assert(JsonDocument.Parse(data).RootElement.GetProperty("cl").TryGetInt32(out _),"sampling");
+            var json=JsonDocument.Parse(data).RootElement;
+            Assert(json.GetProperty("memTotal").GetUInt64()>0 && json.TryGetProperty("down",out _),"stats");
+            using var foreign=new HttpRequestMessage(HttpMethod.Get,s.Url+"/portlens");
+            foreign.Headers.Add("Origin","https://example.org");
+            Assert((await client.SendAsync(foreign)).StatusCode==System.Net.HttpStatusCode.Forbidden,"origin");
+            Assert(Assets.Read("scan.exe").Length>10000,"scanner");
+            if(Environment.GetCommandLineArgs().Contains("--scan")){
+                using var same=new HttpRequestMessage(HttpMethod.Get,s.Url+"/portlens?refresh=1");
+                same.Headers.Add("Sec-Fetch-Site","same-origin");
+                Assert((await client.SendAsync(same)).IsSuccessStatusCode,"same origin");
+                for(int n=0;n<=50;n++){
+                    var inv=JsonDocument.Parse(await client.GetStringAsync(s.Url+"/portlens")).RootElement;
+                    if(!inv.GetProperty("busy").GetBoolean()){
+                        Assert(inv.GetProperty("ts").GetInt64()>0 && inv.GetProperty("items").ValueKind==JsonValueKind.Array && inv.GetProperty("devices").ValueKind==JsonValueKind.Array,"scan result");
+                        break;
+                    }
+                    Assert(n<50,"scan timeout");
+                    await Task.Delay(200);
+                }
+            }
             token.Cancel();
             File.WriteAllText(Report,"PASS HTTP /data, model, install mock, reverse, cleanup, sensors, APK, ADB "+ver.Split('\n')[0]+"\n"+data);
             return 0;
