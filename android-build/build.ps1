@@ -4,7 +4,7 @@ $bin=Join-Path $env:JAVA_HOME 'bin'
 New-Item -ItemType Directory -Force -Path classes | Out-Null
 $jar='android-8.1.0\android.jar'
 function Confirm-PanelBuild { if($LASTEXITCODE -ne 0){throw "build failed: $LASTEXITCODE"} }
-& "$bin\java.exe" -jar ecj.jar -1.8 -proc:none -encoding UTF-8 -bootclasspath $jar -d classes Panel.java
+& "$bin\java.exe" -jar ecj.jar -1.8 -proc:none -encoding UTF-8 -bootclasspath $jar -d classes Panel.java PortLens.java
 Confirm-PanelBuild
 $files=Get-ChildItem -Path classes -Recurse -Filter *.class
 & "$bin\java.exe" -cp android-13\lib\d8.jar com.android.tools.r8.D8 --min-api 26 --lib $jar --output . $files.FullName
